@@ -8,18 +8,23 @@ using System.Linq;
 public class Snake : MonoBehaviour
 {
   Vector2 direction = Vector2.up;
+  Vector2 nextDirection = Vector2.up;
+  bool directionChangedThisFrame = false;
+
   List<Transform> tail = new List<Transform>();
   public GameObject tailPrefab;
   public SpawnFood spawnFood;
   public AdjustBorders borders;
+  public ScoreManager scoreManager;
   private bool isGrowing = false;
 
   private Vector2 touchStartPosition;
   private Vector2 touchEndPosition;
   private float minSwipeDistance = 20f;
 
-  private float baseInterval = 0.2f;
-  private float currentInterval = 0.2f;
+  private float baseInterval = 0.3f;
+  private float currentInterval = 0.1f;
+  private float moveTimer = 0f;
 
   public int TailCount => tail.Count;
 
@@ -36,20 +41,20 @@ public class Snake : MonoBehaviour
   void Start()
   {
     currentInterval = baseInterval;
-    InvokeRepeating("Move", currentInterval, currentInterval);
+    moveTimer = 0f;
   }
 
   void Update()
   {
     if (Keyboard.current != null)
     {
-      if (Keyboard.current.rightArrowKey.wasPressedThisFrame && direction != Vector2.left)
+      if (Keyboard.current.rightArrowKey.wasPressedThisFrame)
         SetDirection(Vector2.right);
-      else if (Keyboard.current.downArrowKey.wasPressedThisFrame && direction != Vector2.up)
+      else if (Keyboard.current.downArrowKey.wasPressedThisFrame)
         SetDirection(Vector2.down);
-      else if (Keyboard.current.leftArrowKey.wasPressedThisFrame && direction != Vector2.right)
+      else if (Keyboard.current.leftArrowKey.wasPressedThisFrame)
         SetDirection(Vector2.left);
-      else if (Keyboard.current.upArrowKey.wasPressedThisFrame && direction != Vector2.down)
+      else if (Keyboard.current.upArrowKey.wasPressedThisFrame)
         SetDirection(Vector2.up);
     }
 
@@ -67,13 +72,23 @@ public class Snake : MonoBehaviour
         DetectSwipe();
       }
     }
+
+    moveTimer += Time.deltaTime;
+    if (moveTimer >= currentInterval)
+    {
+      moveTimer = 0f;
+      Move();
+    }
   }
 
-  void SetDirection(Vector2 newDirection)
+  public void SetDirection(Vector2 newDirection)
   {
-    float angle = Mathf.Atan2(newDirection.y, newDirection.x) * Mathf.Rad2Deg - 90f;
-    transform.rotation = Quaternion.Euler(0, 0, angle);
-    direction = newDirection;
+    if (directionChangedThisFrame) return;
+
+    if (newDirection == -direction) return;
+
+    nextDirection = newDirection;
+    directionChangedThisFrame = true;
   }
 
   void DetectSwipe()
@@ -85,16 +100,16 @@ public class Snake : MonoBehaviour
 
     if (Mathf.Abs(swipeDelta.x) > Mathf.Abs(swipeDelta.y))
     {
-      if (swipeDelta.x > 0 && direction != Vector2.left)
+      if (swipeDelta.x > 0)
         SetDirection(Vector2.right);
-      else if (swipeDelta.x < 0 && direction != Vector2.right)
+      else if (swipeDelta.x < 0)
         SetDirection(Vector2.left);
     }
     else
     {
-      if (swipeDelta.y > 0 && direction != Vector2.down)
+      if (swipeDelta.y > 0)
         SetDirection(Vector2.up);
-      else if (swipeDelta.y < 0 && direction != Vector2.down)
+      else if (swipeDelta.y < 0)
         SetDirection(Vector2.down);
     }
   }
@@ -123,6 +138,12 @@ public class Snake : MonoBehaviour
 
   void Move()
   {
+    direction = nextDirection;
+    directionChangedThisFrame = false;
+
+    float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg - 90f;
+    transform.rotation = Quaternion.Euler(0, 0, angle);
+
     Vector2 position = transform.position;
     Vector2 newPosition = position + direction;
 
@@ -149,6 +170,12 @@ public class Snake : MonoBehaviour
       newPosition = new Vector2(newX, newY);
     }
 
+    if (IsPositionOccupiedByTail(newPosition))
+    {
+      GameOver();
+      return;
+    }
+
     transform.position = newPosition;
 
     if (isGrowing)
@@ -167,22 +194,26 @@ public class Snake : MonoBehaviour
     AdjustSpeed();
   }
 
+  private bool IsPositionOccupiedByTail(Vector2 targetPos)
+  {
+    foreach (Transform segment in tail)
+    {
+      if (segment != null && (Vector2)segment.position == targetPos)
+        return true;
+    }
+    return false;
+  }
+
+  public bool IsPositionOccupiedBySnake(Vector2 pos)
+  {
+    if ((Vector2)transform.position == pos) return true;
+    return IsPositionOccupiedByTail(pos);
+  }
+
   private void AdjustSpeed()
   {
-    int level = tail.Count / 10 + 1;
-    float targetInterval = baseInterval;
-
-    if (level >= 20)
-      targetInterval = 0.05f;
-    else if (level >= 10)
-      targetInterval = 0.08f;
-
-    if (!Mathf.Approximately(targetInterval, currentInterval))
-    {
-      currentInterval = targetInterval;
-      CancelInvoke("Move");
-      InvokeRepeating("Move", currentInterval, currentInterval);
-    }
+    int level = scoreManager != null ? scoreManager.GetLevel() : (tail.Count / 15 + 1);
+    currentInterval = Mathf.Max(0.05f, 0.1f - (level - 1) * 0.005f);
   }
 
   public void Shrink()
@@ -209,10 +240,11 @@ public class Snake : MonoBehaviour
     transform.position = Vector2.zero;
     transform.rotation = Quaternion.identity;
     direction = Vector2.up;
+    nextDirection = Vector2.up;
+    directionChangedThisFrame = false;
 
     currentInterval = baseInterval;
-    CancelInvoke("Move");
-    InvokeRepeating("Move", currentInterval, currentInterval);
+    moveTimer = 0f;
 
     if (spawnFood != null)
     {

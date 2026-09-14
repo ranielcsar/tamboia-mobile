@@ -136,7 +136,8 @@ public class SpawnFood : MonoBehaviour
     }
 
     int offset = 2;
-    while (true)
+    int maxSearch = 100;
+    while (maxSearch > 0)
     {
       int posVal = resultVal + offset;
       if (posVal >= 0 && posVal % 2 == resultVal % 2 && !existingValues.Contains(posVal))
@@ -151,7 +152,10 @@ public class SpawnFood : MonoBehaviour
       }
 
       offset += 2;
+      maxSearch--;
     }
+
+    return resultVal + 2;
   }
 
   private int? CalculateNewValue(int value, int a, int b)
@@ -236,7 +240,7 @@ public class SpawnFood : MonoBehaviour
   private int GetLevel()
   {
     int tailCount = snake != null ? snake.TailCount : 0;
-    return tailCount / 10 + 1;
+    return tailCount / 15 + 1;
   }
 
   private int GetTargetFruitCount()
@@ -340,11 +344,33 @@ public class SpawnFood : MonoBehaviour
     return values;
   }
 
+  private bool IsPositionOccupied(Vector2 pos)
+  {
+    if (snake != null && snake.IsPositionOccupiedBySnake(pos)) return true;
+    if (currentNormalFruit != null && (Vector2)currentNormalFruit.transform.position == pos) return true;
+    if (currentResultFruit != null && (Vector2)currentResultFruit.transform.position == pos) return true;
+
+    foreach (GameObject extra in extraFruits)
+    {
+      if (extra != null && (Vector2)extra.transform.position == pos) return true;
+    }
+
+    return false;
+  }
+
   private Vector2 GetRandomGridPosition()
   {
-    int x = (int)Random.Range(borders.borderLeft.position.x + 1, borders.borderRight.position.x);
-    int y = (int)Random.Range(borders.borderBottom.position.y + 1, borders.borderTop.position.y);
+    int attempts = 0;
+    Vector2 pos;
 
-    return new Vector2(x, y);
+    do
+    {
+      int x = (int)Random.Range(borders.borderLeft.position.x + 1, borders.borderRight.position.x);
+      int y = (int)Random.Range(borders.borderBottom.position.y + 1, borders.borderTop.position.y);
+      pos = new Vector2(x, y);
+      attempts++;
+    } while (IsPositionOccupied(pos) && attempts < 1000);
+
+    return pos;
   }
 }
